@@ -13,19 +13,20 @@ h1 span{display:block}
 h1 span+span{color:var(--bad)}
 .wheel{position:relative;width:min(88vw,380px);margin:40px auto 0}
 .wheel svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:1;pointer-events:none}
+.disc{border-radius:50%;overflow:hidden}
 canvas{width:100%;display:block}
 button{margin-top:20px;font:800 1.4rem system-ui,sans-serif;padding:14px 56px;border:0;border-radius:40px;background:var(--ink);color:var(--bg);cursor:pointer}
 button.stop{background:#d7263d;color:#fff}
 button:disabled{opacity:.4;cursor:default}
 p{max-width:32em;margin:16px auto;line-height:1.7}
-#result{font-size:1.6rem;font-weight:800;min-height:1.7em;margin:12px}
+#result{font-size:1.6rem;font-weight:800;min-height:1.7em;margin:12px auto}
 dialog{border:0;border-radius:16px;padding:40px 28px;background:var(--bg);color:var(--ink);font-size:1.6rem;font-weight:800}
 dialog::backdrop{background:rgba(0,0,0,.75)}
 </style>
 </head>
 <body>
 <h1><span>겉보기 당첨 확률 90%</span><span>실제 당첨 확률 0%</span></h1>
-<div class="wheel"><svg viewBox="0 0 760 760" aria-hidden="true"><g id="pin"><path d="M371 -44 A9 9 0 0 1 389 -44 L389 4 L380 23 L371 4Z" fill="#d7263d"/><circle cx="380" cy="-44" r="7" fill="#fff"/></g></svg><canvas id="c" width="760" height="760" role="img" aria-label="당첨 9칸, 꽝 1칸 룰렛"></canvas></div>
+<div class="wheel"><svg viewBox="0 0 760 760" aria-hidden="true"><g id="pin"><path d="M371 -44 A9 9 0 0 1 389 -44 L389 4 L380 23 L371 4Z" fill="#d7263d"/><circle cx="380" cy="-44" r="7" fill="#fff"/></g></svg><div class="disc"><canvas id="c" width="760" height="760" role="img" aria-label="당첨 9칸, 꽝 1칸 룰렛"></canvas></div></div>
 <button id="btn">SPIN</button>
 <p id="result" aria-live="polite"></p>
 <p id="stats"></p>
