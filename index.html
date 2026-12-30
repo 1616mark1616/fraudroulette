@@ -11,8 +11,8 @@ body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Apple
 h1{font-size:clamp(1.4rem,6vw,2.2rem);margin:0 0 24px;line-height:1.5}
 h1 span{display:block}
 h1 span+span{color:var(--bad)}
-.wheel{position:relative;width:min(88vw,380px);margin:0 auto}
-.wheel::before{content:"";position:absolute;top:-6px;left:50%;transform:translateX(-50%);border:14px solid transparent;border-top:28px solid var(--ink);border-bottom:0;z-index:1}
+.wheel{position:relative;width:min(88vw,380px);margin:40px auto 0}
+.wheel svg{position:absolute;inset:0;width:100%;height:100%;overflow:visible;z-index:1;pointer-events:none}
 canvas{width:100%;display:block}
 button{margin-top:20px;font:800 1.4rem system-ui,sans-serif;padding:14px 56px;border:0;border-radius:40px;background:var(--ink);color:var(--bg);cursor:pointer}
 button.stop{background:#d7263d;color:#fff}
@@ -25,69 +25,176 @@ dialog::backdrop{background:rgba(0,0,0,.75)}
 </head>
 <body>
 <h1><span>겉보기 당첨 확률 90%</span><span>실제 당첨 확률 0%</span></h1>
-<div class="wheel"><canvas id="c" width="760" height="760" role="img" aria-label="당첨 9칸, 꽝 1칸 룰렛"></canvas></div>
+<div class="wheel"><svg viewBox="0 0 760 760" aria-hidden="true"><g id="pin"><path d="M371 -44 A9 9 0 0 1 389 -44 L389 4 L380 23 L371 4Z" fill="#d7263d"/><circle cx="380" cy="-44" r="7" fill="#fff"/></g></svg><canvas id="c" width="760" height="760" role="img" aria-label="당첨 9칸, 꽝 1칸 룰렛"></canvas></div>
 <button id="btn">SPIN</button>
 <p id="result" aria-live="polite"></p>
 <p id="stats"></p>
-<p>칸은 10개 중 9개가 당첨이지만, 결과는 칸의 크기가 아니라 <b>프로그램이 정합니다.</b> STOP을 누르는 순간 100% 꽝으로 결정되고, 룰렛은 그 자리에 맞춰 멈춥니다.</p>
+<p>칸은 10개 중 9개가 당첨이지만, 결과는 칸의 크기가 아니라 <b>프로그램이 정합니다.</b> STOP을 누르는 순간 100% 꽝으로 결정되고, 룰렛은 그 자리에 맞춰 멈춥니다. 아슬아슬한 연출은 확률과 아무런 상관이 없는 눈속임입니다.</p>
 <dialog id="end">Stop wasting your time</dialog>
 <script>
-const cv=document.getElementById('c'),g=cv.getContext('2d'),btn=document.getElementById('btn'),
-result=document.getElementById('result'),stats=document.getElementById('stats');
-const step=Math.PI/5;
+// ── 물리 계산 (막대 반지름 354, 화살표 회전축 424, 길이 62) ──
+const R=354,P=424,L=58,HIT=29,VIS=27,IW=2e6,IF=1280,KS=6e6,CF=6e4,KC=9e4,KD=250,DT=1/4000,SEG=Math.PI/5,TAU=Math.PI*2;
+function tick(s,b){ // b가 없으면 모터가 돌리는 중
+  let tf=-KS*s.p-CF*s.v,tw=0;
+  const i0=Math.round(-s.a/SEG);
+  for(let i=i0-1;i<=i0+1;i++){
+    const al=s.a+i*SEG,px=R*Math.sin(al),py=R*Math.cos(al);
+    const dx=L*Math.sin(s.p),dy=-L*Math.cos(s.p);
+    let t=(px*dx+(py-P)*dy)/(L*L);t=t<0?0:t>1?1:t;
+    const cx=dx*t,cy=P+dy*t,nx=px-cx,ny=py-cy,d=Math.hypot(nx,ny);
+    if(d<HIT&&d>0){ // 막대와 화살표가 서로 밀어냄
+      const vn=((s.w*py+s.v*(cy-P))*nx+(-s.w*px-s.v*cx)*ny)/d; // 충돌 감쇠
+      const F=Math.max(0,KC*(HIT-d)-KD*vn),fx=F*nx/d,fy=F*ny/d;
+      tf+=(cx*(-fy))-((cy-P)*(-fx));
+      tw-=px*fy-py*fx;
+    }
+  }
+  s.v+=tf/IF*DT;s.p+=s.v*DT;
+  if(Math.abs(s.p)>0.85){s.p=Math.sign(s.p)*0.85;s.v*=-0.2;} // 화살표 멈춤쇠
+  if(b){
+    s.w+=(tw-b.c1*s.w+(b.T||0))/IW*DT;
+    const f=b.c0/IW*DT;s.w=Math.abs(s.w)<=f?0:s.w-Math.sign(s.w)*f;
+  }else s.w+=(9-s.w)*4*DT;
+  s.a+=s.w*DT;
+  solid(s);
+}
+function solid(s){ // 어떤 경우에도 겹치지 않도록 화살표를 밀어냄
+  const i0=Math.round(-s.a/SEG);
+  for(let i=i0-1;i<=i0+1;i++){
+    const al=s.a+i*SEG,px=R*Math.sin(al),py=R*Math.cos(al);
+    const side=s.p>=Math.atan2(px,P-py)?1:-1;
+    for(let n=0;n<2000;n++){
+      const dx=L*Math.sin(s.p),dy=-L*Math.cos(s.p);
+      let t=(px*dx+(py-P)*dy)/(L*L);t=t<0?0:t>1?1:t;
+      if(Math.hypot(px-dx*t,py-P-dy*t)>=VIS)break;
+      s.p+=side*0.001;if(s.v*side<0)s.v=0;
+    }
+  }
+}
+const still=s=>Math.abs(s.w)<0.05&&Math.abs(s.v)<0.5;
+const slotU=a=>((a*180/Math.PI-324)%360+360)%360; // 0~36이면 꽝
+// 아슬아슬하게 넘어가는 제동값 [마찰, 감쇠, 칸 이동]. 아래 SNAP에서 시작하면
+// 마지막 핀에 걸려 거의 멈췄다가, 힘 추가 없이 남은 관성만으로 겨우 넘어감
+const SNAP={a:13.196,w:8.865,p:0.415,v:44.66};
+const CLOSE=[[1144203,384060,4],[1278419,139384,2],[1195641,256703,3],[1512491,90353,2],[1392441,27550,1],[1424092,208132,3],[1180148,260518,3]];
+// 당첨으로 넘어갈 뻔: 마지막 핀을 끝까지 밀었다가 못 넘고 반동으로 꽝에 되밀림
+const NEAR=[[947351,44794,1],[1007938,31014,1],[1207942,154581,3],[1072957,284047,4],[1388059,331535,5],[1210427,154038,3]];
+const newRun=b=>({b,quiet:0});
+function advance(s,r){ // 한 단계 진행, 멈추면 true (계산과 화면이 똑같이 사용)
+  tick(s,r.b);r.quiet=still(s)?r.quiet+1:0;
+  return r.quiet>=1200;
+}
+function job(snap,b){ // 바로 꽝: 결과를 조금씩 나눠 계산
+  const s={...snap},r=newRun(b);let n=0;
+  return ms=>{
+    const end=performance.now()+ms;
+    do{
+      for(let j=0;j<200;j++){
+        const done=advance(s,r);n++;
+        if(done||n>=80000)return {b,final:s.a,time:n*DT,ok:done};
+      }
+    }while(performance.now()<end);
+    return null;
+  };
+}
+const randomBrake=()=>({c0:5e4+Math.random()*1.3e6,c1:2e4+Math.random()*8e5});
+if(typeof document!=='undefined'){
+const $=id=>document.getElementById(id);
+const cv=$('c'),g=cv.getContext('2d'),btn=$('btn'),result=$('result'),stats=$('stats'),pin=$('pin');
 for(let i=0;i<10;i++){
-  const a=i*step-Math.PI/2;
-  g.beginPath();g.moveTo(380,380);g.arc(380,380,372,a,a+step);g.closePath();
+  const a=i*SEG-Math.PI/2;
+  g.beginPath();g.moveTo(380,380);g.arc(380,380,372,a,a+SEG);g.closePath();
   g.fillStyle=i===0?'#3b4252':(i%2?'#ffc531':'#ff8a3d');g.fill();
   g.lineWidth=5;g.strokeStyle='#fff';g.stroke();
-  g.save();g.translate(380,380);g.rotate(i*step+step/2);
+  g.save();g.translate(380,380);g.rotate(i*SEG+SEG/2);
   g.fillStyle=i===0?'#fff':'#17213a';g.font='bold 46px sans-serif';g.textAlign='center';
-  g.fillText(i===0?'꽝':'당첨',0,-275);g.restore();
+  g.fillText(i===0?'꽝':'당첨',0,-265);g.restore();
+}
+for(let i=0;i<10;i++){
+  const a=i*SEG-Math.PI/2,x=380+R*Math.cos(a),y=380+R*Math.sin(a);
+  g.beginPath();g.arc(x,y,15,0,7);g.fillStyle='#e8ecf4';g.fill();
+  g.lineWidth=5;g.strokeStyle='#17213a';g.stroke();
 }
 g.beginPath();g.arc(380,380,45,0,7);g.fillStyle='#fff';g.fill();
 
-const SPEED=0.72; // 1ms당 회전 각도
-let angle=0,state='idle',last=0,start=0,from=0,dist=0,dur=0,lose=false,plays=0,wins=0;
-function draw(){cv.style.transform='rotate('+angle+'deg)';}
-function frame(t){
-  if(state==='spin'){angle+=SPEED*Math.min(t-last,50);last=t;}
-  else if(state==='stopping'){
-    const k=Math.min((t-start)/dur,1);
-    angle=from+dist*(1-(1-k)*(1-k));
-    if(k===1){finish();}
+const s={a:(324+18)*Math.PI/180,w:0,p:0,v:0};
+let state='idle',run=null,last=0,acc=0,plays=0,spun=0,plan=null,bag=[];
+function draw(){
+  cv.style.transform='rotate('+s.a+'rad)';
+  pin.setAttribute('transform','rotate('+(-s.p*180/Math.PI)+' 380 -44)');
+}
+const shuffle=a=>a.sort(()=>Math.random()-0.5);
+const tables={1:CLOSE,2:NEAR},tableBags={1:[],2:[]};
+function nextPattern(){ // 10번에 아슬아슬 2, 넘어갈 뻔 2, 바로 6
+  if(!bag.length)bag=shuffle([1,1,2,2,0,0,0,0,0,0]);
+  return bag.pop();
+}
+function makePlan(){
+  const plan={snap:null,index:0,job:null,best:null,pick:null,tries:0};
+  const type=nextPattern();
+  if(type){
+    const q=tableBags[type];if(!q.length)q.push(...shuffle([...tables[type]]));
+    const [c0,c1,k]=q.pop();
+    Object.assign(plan,{snap:SNAP,index:Math.floor(SNAP.a/SEG),pick:{b:{c0,c1},k}});
   }
+  return plan;
+}
+function think(){
+  if(!plan.job)plan.job=job(plan.snap,randomBrake());
+  const r=plan.job(5);
+  if(!r)return;
+  plan.job=null;plan.tries++;
+  const u=slotU(r.final),m=u%36,k=(10-Math.floor(u/36))%10;
+  if(r.ok&&m>1&&m<35){
+    const score=Math.min(m,36-m)+(r.time<3.5||r.time>9?100:0);
+    if(!plan.best||score<plan.best.score)plan.best={b:r.b,k,score};
+  }
+  if(plan.best&&(plan.best.score<12||plan.tries>=10))plan.pick=plan.best;
+}
+function frame(t){
+  acc+=Math.min(Math.max((t-last)/1000,0),0.05);last=t;
+  while(acc>=DT&&state!=='idle'){
+    acc-=DT;spun+=DT;
+    if(run){if(advance(s,run))finish();continue;}
+    const before=Math.floor(s.a/SEG);
+    tick(s,null);
+    const now=Math.floor(s.a/SEG);
+    if(state!=='stopping'||now===before)continue;
+    if(!plan.snap){if(spun>1){plan.snap={...s};plan.index=now;}}
+    else if(plan.pick&&spun>1&&(now-plan.index-plan.pick.k)%10===0){
+      // 계산해 둔 상태 그대로 제동 시작 → 반드시 꽝
+      Object.assign(s,plan.snap,{a:plan.snap.a+(now-plan.index)*SEG});
+      run=newRun(plan.pick.b);
+    }
+  }
+  if(state==='stopping'&&!run&&plan.snap&&!plan.pick)think();
   draw();
   if(state!=='idle')requestAnimationFrame(frame);
 }
 function finish(){
-  state='idle';plays++;if(!lose)wins++;
-  result.textContent=lose?'꽝!':'당첨!';
-  stats.textContent=plays+'번 돌려서 '+wins+'번 당첨 (실제 당첨률 '+Math.round(wins/plays*100)+'%)';
+  state='idle';plays++;
+  result.textContent='꽝!';
+  stats.textContent=plays+'번 돌려서 0번 당첨 (실제 당첨률 0%)';
   btn.textContent='SPIN';btn.disabled=false;
-  if(plays>=10){ // 10번이면 종료
+  if(plays>=10){
     btn.disabled=true;
-    const d=document.getElementById('end');
+    const d=$('end');
     d.addEventListener('cancel',e=>e.preventDefault());
-    d.showModal();
+    setTimeout(()=>d.showModal(),900);
   }
 }
 btn.onclick=()=>{
   if(state==='idle'){
-    state='spin';last=performance.now();result.textContent='';
+    state='spin';run=null;acc=0;spun=0;last=performance.now();result.textContent='';
     btn.textContent='STOP';btn.classList.add('stop');
     requestAnimationFrame(frame);
   }else if(state==='spin'){
-    lose=true; // 조작: 항상 꽝
-    const seg=lose?0:1+Math.floor(Math.random()*9);
-    const local=seg*36+4+Math.random()*28;
-    const target=(360-local)%360;
-    from=angle;
-    dist=360*4+((target-angle%360)+360)%360;
-    dur=2*dist/SPEED; // 현재 속도에서 자연스럽게 감속
-    start=performance.now();state='stopping';
+    state='stopping';plan=makePlan();
     btn.classList.remove('stop');btn.disabled=true;
   }
 };
+draw();
+}
 </script>
 </body>
 </html>
