@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>룰렛</title>
+<style>
+:root{color-scheme:light dark;--bg:#eef1f6;--ink:#17213a;--bad:#d7263d}
+@media (prefers-color-scheme:dark){:root{--bg:#121a2c;--ink:#eef1f6;--bad:#ff6b7d}}
+body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,"Apple SD Gothic Neo","Malgun Gothic",sans-serif;text-align:center;padding:24px 16px;word-break:keep-all}
+h1{font-size:clamp(1.4rem,6vw,2.2rem);margin:0 0 24px;line-height:1.5}
+h1 span{display:block}
+h1 span+span{color:var(--bad)}
+.wheel{position:relative;width:min(88vw,380px);margin:0 auto}
+.wheel::before{content:"";position:absolute;top:-6px;left:50%;transform:translateX(-50%);border:14px solid transparent;border-top:28px solid var(--ink);border-bottom:0;z-index:1}
+canvas{width:100%;display:block}
+button{margin-top:20px;font:800 1.4rem system-ui,sans-serif;padding:14px 56px;border:0;border-radius:40px;background:var(--ink);color:var(--bg);cursor:pointer}
+button.stop{background:#d7263d;color:#fff}
+button:disabled{opacity:.4;cursor:default}
+p{max-width:32em;margin:16px auto;line-height:1.7}
+#result{font-size:1.6rem;font-weight:800;min-height:1.7em;margin:12px}
+</style>
+</head>
+<body>
+<h1><span>겉보기 당첨 확률 90%</span><span>실제 당첨 확률 0%</span></h1>
+<div class="wheel"><canvas id="c" width="760" height="760" role="img" aria-label="당첨 9칸, 꽝 1칸 룰렛"></canvas></div>
+<button id="btn">SPIN</button>
+<p id="result" aria-live="polite"></p>
+<p id="stats"></p>
+<p>칸은 10개 중 9개가 당첨이지만, 결과는 칸의 크기가 아니라 <b>프로그램이 정합니다.</b> STOP을 누르는 순간 100% 꽝으로 결정되고, 룰렛은 그 자리에 맞춰 멈춥니다.</p>
+<script>
+const cv=document.getElementById('c'),g=cv.getContext('2d'),btn=document.getElementById('btn'),
+result=document.getElementById('result'),stats=document.getElementById('stats');
+const step=Math.PI/5;
+for(let i=0;i<10;i++){
+  const a=i*step-Math.PI/2;
+  g.beginPath();g.moveTo(380,380);g.arc(380,380,372,a,a+step);g.closePath();
+  g.fillStyle=i===0?'#3b4252':(i%2?'#ffc531':'#ff8a3d');g.fill();
+  g.lineWidth=5;g.strokeStyle='#fff';g.stroke();
+  g.save();g.translate(380,380);g.rotate(i*step+step/2);
+  g.fillStyle=i===0?'#fff':'#17213a';g.font='bold 46px sans-serif';g.textAlign='center';
+  g.fillText(i===0?'꽝':'당첨',0,-275);g.restore();
+}
+g.beginPath();g.arc(380,380,45,0,7);g.fillStyle='#fff';g.fill();
+
+const SPEED=0.72; // 1ms당 회전 각도
+let angle=0,state='idle',last=0,start=0,from=0,dist=0,dur=0,lose=false,plays=0,wins=0;
+function draw(){cv.style.transform='rotate('+angle+'deg)';}
+function frame(t){
+  if(state==='spin'){angle+=SPEED*Math.min(t-last,50);last=t;}
+  else if(state==='stopping'){
+    const k=Math.min((t-start)/dur,1);
+    angle=from+dist*(1-(1-k)*(1-k));
+    if(k===1){finish();}
+  }
+  draw();
+  if(state!=='idle')requestAnimationFrame(frame);
+}
+function finish(){
+  state='idle';plays++;if(!lose)wins++;
+  result.textContent=lose?'꽝!':'당첨!';
+  stats.textContent=plays+'번 돌려서 '+wins+'번 당첨 (실제 당첨률 '+Math.round(wins/plays*100)+'%)';
+  btn.textContent='SPIN';btn.disabled=false;
+}
+btn.onclick=()=>{
+  if(state==='idle'){
+    state='spin';last=performance.now();result.textContent='';
+    btn.textContent='STOP';btn.classList.add('stop');
+    requestAnimationFrame(frame);
+  }else if(state==='spin'){
+    lose=true; // 조작: 항상 꽝
+    const seg=lose?0:1+Math.floor(Math.random()*9);
+    const local=seg*36+4+Math.random()*28;
+    const target=(360-local)%360;
+    from=angle;
+    dist=360*4+((target-angle%360)+360)%360;
+    dur=2*dist/SPEED; // 현재 속도에서 자연스럽게 감속
+    start=performance.now();state='stopping';
+    btn.classList.remove('stop');btn.disabled=true;
+  }
+};
+</script>
+</body>
+</html>
